@@ -1,0 +1,85 @@
+# ═══════════════════════════════════════════════════
+#  TaskFlow — Docker Compose
+#  Orchestrates: frontend, backend-api, redis cache
+# ═══════════════════════════════════════════════════
+
+version: "3.9"
+
+networks:
+  taskflow-net:
+    driver: bridge
+
+volumes:
+  redis-data:
+
+services:
+
+  # ── Frontend (nginx + HTML/JS) ──────────────────
+  frontend:
+    build:
+      context: ./frontend
+      dockerfile: Dockerfile
+    image: taskflow-frontend:latest
+    container_name: taskflow-frontend
+    restart: unless-stopped
+    ports:
+      - "8080:80"
+    networks:
+      - taskflow-net
+    depends_on:
+      - api
+    healthcheck:
+      test: ["CMD", "wget", "--quiet", "--tries=1", "--spider", "http://localhost/health"]
+      interval: 30s
+      timeout: 5s
+      retries: 3
+      start_period: 10s
+    labels:
+      com.taskflow.service: "frontend"
+      com.taskflow.version: "1.0.0"
+
+  # ── Backend API (Node / Express placeholder) ────
+  api:
+    build:
+      context: ./backend
+      dockerfile: Dockerfile
+    image: taskflow-api:latest
+    container_name: taskflow-api
+    restart: unless-stopped
+    ports:
+      - "3000:3000"
+    environment:
+      - NODE_ENV=production
+      - PORT=3000
+      - REDIS_URL=redis://redis:6379
+    networks:
+      - taskflow-net
+    depends_on:
+      redis:
+        condition: service_healthy
+    healthcheck:
+      test: ["CMD", "curl", "-f", "http://localhost:3000/health"]
+      interval: 30s
+      timeout: 5s
+      retries: 3
+      start_period: 15s
+    labels:
+      com.taskflow.service: "api"
+
+  # ── Redis (session / cache) ──────────────────────
+  redis:
+    image: redis:7-alpine
+    container_name: taskflow-redis
+    restart: unless-stopped
+    volumes:
+      - redis-data:/data
+    networks:
+      - taskflow-net
+    command: redis-server --appendonly yes
+    healthcheck:
+      test: ["CMD", "redis-cli", "ping"]
+      interval: 15s
+      timeout: 3s
+      retries: 5
+    labels:
+      com.taskflow.service: "cache"

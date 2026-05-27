@@ -1,0 +1,621 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+  <meta charset="UTF-8" />
+  <meta name="viewport" content="width=device-width, initial-scale=1.0"/>
+  <title>TaskFlow — Manage with Precision</title>
+  <link rel="preconnect" href="https://fonts.googleapis.com">
+  <link href="https://fonts.googleapis.com/css2?family=Bebas+Neue&family=DM+Sans:wght@300;400;500&display=swap" rel="stylesheet">
+  <style>
+    :root {
+      --bg: #0a0a0f;
+      --surface: #13131a;
+      --border: #1e1e2e;
+      --accent: #e8ff47;
+      --accent2: #ff4757;
+      --text: #f0f0f5;
+      --muted: #5a5a72;
+      --radius: 6px;
+    }
+
+    * { margin: 0; padding: 0; box-sizing: border-box; }
+
+    body {
+      background: var(--bg);
+      color: var(--text);
+      font-family: 'DM Sans', sans-serif;
+      min-height: 100vh;
+      overflow-x: hidden;
+    }
+
+    /* ─── Noise grain overlay ─── */
+    body::before {
+      content: '';
+      position: fixed;
+      inset: 0;
+      background-image: url("data:image/svg+xml,%3Csvg viewBox='0 0 256 256' xmlns='http://www.w3.org/2000/svg'%3E%3Cfilter id='noise'%3E%3CfeTurbulence type='fractalNoise' baseFrequency='0.9' numOctaves='4' stitchTiles='stitch'/%3E%3C/filter%3E%3Crect width='100%25' height='100%25' filter='url(%23noise)' opacity='0.04'/%3E%3C/svg%3E");
+      pointer-events: none;
+      z-index: 999;
+      opacity: 0.5;
+    }
+
+    header {
+      display: flex;
+      align-items: center;
+      justify-content: space-between;
+      padding: 20px 40px;
+      border-bottom: 1px solid var(--border);
+      position: sticky;
+      top: 0;
+      background: rgba(10,10,15,0.9);
+      backdrop-filter: blur(12px);
+      z-index: 100;
+    }
+
+    .logo {
+      font-family: 'Bebas Neue', sans-serif;
+      font-size: 2rem;
+      letter-spacing: 3px;
+      color: var(--accent);
+    }
+
+    .logo span { color: var(--text); }
+
+    .status-badge {
+      display: flex;
+      align-items: center;
+      gap: 8px;
+      font-size: 0.75rem;
+      color: var(--muted);
+      background: var(--surface);
+      border: 1px solid var(--border);
+      padding: 6px 14px;
+      border-radius: 20px;
+    }
+
+    .status-dot {
+      width: 7px; height: 7px;
+      border-radius: 50%;
+      background: #4ade80;
+      animation: pulse 2s infinite;
+    }
+
+    @keyframes pulse {
+      0%, 100% { opacity: 1; }
+      50% { opacity: 0.3; }
+    }
+
+    .hero {
+      padding: 80px 40px 40px;
+      max-width: 1100px;
+      margin: 0 auto;
+    }
+
+    .hero h1 {
+      font-family: 'Bebas Neue', sans-serif;
+      font-size: clamp(3.5rem, 8vw, 7rem);
+      line-height: 0.95;
+      letter-spacing: 2px;
+      margin-bottom: 20px;
+    }
+
+    .hero h1 em {
+      font-style: normal;
+      color: var(--accent);
+      -webkit-text-stroke: 1px var(--accent);
+    }
+
+    .hero p {
+      color: var(--muted);
+      font-size: 1rem;
+      max-width: 450px;
+      line-height: 1.7;
+      margin-bottom: 40px;
+    }
+
+    /* ─── Stats bar ─── */
+    .stats {
+      display: flex;
+      gap: 30px;
+      padding: 0 40px 40px;
+      max-width: 1100px;
+      margin: 0 auto;
+    }
+
+    .stat {
+      flex: 1;
+      background: var(--surface);
+      border: 1px solid var(--border);
+      border-radius: var(--radius);
+      padding: 20px 24px;
+      transition: border-color 0.2s;
+    }
+
+    .stat:hover { border-color: var(--accent); }
+
+    .stat .num {
+      font-family: 'Bebas Neue', sans-serif;
+      font-size: 2.5rem;
+      letter-spacing: 2px;
+      color: var(--accent);
+    }
+
+    .stat .label {
+      font-size: 0.75rem;
+      color: var(--muted);
+      text-transform: uppercase;
+      letter-spacing: 1.5px;
+      margin-top: 4px;
+    }
+
+    /* ─── Main layout ─── */
+    .main {
+      max-width: 1100px;
+      margin: 0 auto;
+      padding: 0 40px 60px;
+      display: grid;
+      grid-template-columns: 1fr 340px;
+      gap: 24px;
+    }
+
+    /* ─── Input area ─── */
+    .add-task {
+      background: var(--surface);
+      border: 1px solid var(--border);
+      border-radius: var(--radius);
+      padding: 24px;
+      margin-bottom: 24px;
+    }
+
+    .add-task h2 {
+      font-size: 0.7rem;
+      text-transform: uppercase;
+      letter-spacing: 3px;
+      color: var(--muted);
+      margin-bottom: 16px;
+    }
+
+    .input-row {
+      display: flex;
+      gap: 10px;
+    }
+
+    input[type="text"] {
+      flex: 1;
+      background: var(--bg);
+      border: 1px solid var(--border);
+      color: var(--text);
+      padding: 12px 16px;
+      border-radius: var(--radius);
+      font-family: 'DM Sans', sans-serif;
+      font-size: 0.9rem;
+      outline: none;
+      transition: border-color 0.2s;
+    }
+
+    input[type="text"]:focus { border-color: var(--accent); }
+
+    select {
+      background: var(--bg);
+      border: 1px solid var(--border);
+      color: var(--muted);
+      padding: 12px 14px;
+      border-radius: var(--radius);
+      font-family: 'DM Sans', sans-serif;
+      font-size: 0.85rem;
+      outline: none;
+      cursor: pointer;
+    }
+
+    button.add-btn {
+      background: var(--accent);
+      color: var(--bg);
+      border: none;
+      padding: 12px 24px;
+      border-radius: var(--radius);
+      font-family: 'Bebas Neue', sans-serif;
+      font-size: 1.1rem;
+      letter-spacing: 2px;
+      cursor: pointer;
+      transition: opacity 0.2s, transform 0.1s;
+    }
+
+    button.add-btn:hover { opacity: 0.85; transform: translateY(-1px); }
+    button.add-btn:active { transform: translateY(0); }
+
+    /* ─── Task list ─── */
+    .task-list { display: flex; flex-direction: column; gap: 8px; }
+
+    .task-item {
+      background: var(--surface);
+      border: 1px solid var(--border);
+      border-radius: var(--radius);
+      padding: 16px 20px;
+      display: flex;
+      align-items: center;
+      gap: 14px;
+      transition: border-color 0.2s, transform 0.15s;
+      animation: slideIn 0.25s ease;
+    }
+
+    @keyframes slideIn {
+      from { opacity: 0; transform: translateY(-8px); }
+      to   { opacity: 1; transform: translateY(0); }
+    }
+
+    .task-item:hover { border-color: var(--border); transform: translateX(3px); }
+
+    .task-item.done .task-text {
+      text-decoration: line-through;
+      color: var(--muted);
+    }
+
+    .task-check {
+      width: 20px; height: 20px;
+      border: 2px solid var(--border);
+      border-radius: 4px;
+      cursor: pointer;
+      flex-shrink: 0;
+      display: flex; align-items: center; justify-content: center;
+      transition: background 0.2s, border-color 0.2s;
+    }
+
+    .task-item.done .task-check {
+      background: var(--accent);
+      border-color: var(--accent);
+    }
+
+    .task-check::after {
+      content: '✓';
+      font-size: 0.7rem;
+      color: var(--bg);
+      opacity: 0;
+      transition: opacity 0.2s;
+    }
+
+    .task-item.done .task-check::after { opacity: 1; }
+
+    .task-text { flex: 1; font-size: 0.9rem; line-height: 1.5; }
+
+    .task-tag {
+      font-size: 0.65rem;
+      text-transform: uppercase;
+      letter-spacing: 1.5px;
+      padding: 3px 10px;
+      border-radius: 20px;
+      font-weight: 500;
+    }
+
+    .tag-work    { background: rgba(232,255,71,0.12); color: var(--accent); }
+    .tag-personal{ background: rgba(255,71,87,0.12);  color: var(--accent2); }
+    .tag-health  { background: rgba(74,222,128,0.12); color: #4ade80; }
+    .tag-learning{ background: rgba(96,165,250,0.12); color: #60a5fa; }
+
+    .task-delete {
+      background: none;
+      border: none;
+      color: var(--muted);
+      cursor: pointer;
+      font-size: 1.1rem;
+      line-height: 1;
+      padding: 2px 6px;
+      border-radius: 3px;
+      transition: color 0.2s, background 0.2s;
+    }
+
+    .task-delete:hover { color: var(--accent2); background: rgba(255,71,87,0.1); }
+
+    /* ─── Sidebar ─── */
+    .sidebar { display: flex; flex-direction: column; gap: 16px; }
+
+    .card {
+      background: var(--surface);
+      border: 1px solid var(--border);
+      border-radius: var(--radius);
+      padding: 22px;
+    }
+
+    .card h3 {
+      font-size: 0.65rem;
+      text-transform: uppercase;
+      letter-spacing: 3px;
+      color: var(--muted);
+      margin-bottom: 16px;
+    }
+
+    /* Pipeline card */
+    .pipeline { display: flex; flex-direction: column; gap: 8px; }
+
+    .pipeline-step {
+      display: flex;
+      align-items: center;
+      gap: 12px;
+      font-size: 0.82rem;
+      padding: 10px 12px;
+      background: var(--bg);
+      border-radius: 4px;
+      border: 1px solid transparent;
+      transition: border-color 0.2s;
+    }
+
+    .pipeline-step:hover { border-color: var(--border); }
+
+    .step-icon {
+      width: 28px; height: 28px;
+      border-radius: 4px;
+      display: flex; align-items: center; justify-content: center;
+      font-size: 0.9rem;
+      flex-shrink: 0;
+    }
+
+    .step-pass  { background: rgba(74,222,128,0.15); }
+    .step-run   { background: rgba(251,191,36,0.15); }
+    .step-idle  { background: rgba(90,90,114,0.2); }
+
+    .step-name { flex: 1; }
+
+    .step-status {
+      font-size: 0.65rem;
+      text-transform: uppercase;
+      letter-spacing: 1.5px;
+      font-weight: 500;
+    }
+
+    .s-pass  { color: #4ade80; }
+    .s-run   { color: #fbbf24; }
+    .s-idle  { color: var(--muted); }
+
+    /* Docker card */
+    .docker-info { display: flex; flex-direction: column; gap: 8px; }
+
+    .docker-row {
+      display: flex;
+      justify-content: space-between;
+      font-size: 0.8rem;
+      padding: 8px 0;
+      border-bottom: 1px solid var(--border);
+    }
+
+    .docker-row:last-child { border-bottom: none; }
+    .docker-row .key { color: var(--muted); }
+    .docker-row .val { color: var(--text); font-family: monospace; font-size: 0.78rem; }
+
+    /* Progress bar */
+    .progress-wrap { margin-top: 8px; }
+    .progress-label {
+      display: flex;
+      justify-content: space-between;
+      font-size: 0.75rem;
+      color: var(--muted);
+      margin-bottom: 6px;
+    }
+
+    .progress-bar {
+      height: 4px;
+      background: var(--border);
+      border-radius: 2px;
+      overflow: hidden;
+    }
+
+    .progress-fill {
+      height: 100%;
+      background: var(--accent);
+      border-radius: 2px;
+      transition: width 0.6s ease;
+    }
+
+    /* Empty state */
+    .empty {
+      text-align: center;
+      padding: 60px 20px;
+      color: var(--muted);
+      font-size: 0.85rem;
+    }
+
+    .empty .icon { font-size: 2.5rem; margin-bottom: 12px; }
+
+    @media (max-width: 768px) {
+      .main { grid-template-columns: 1fr; }
+      .stats { flex-wrap: wrap; }
+      header { padding: 16px 20px; }
+      .hero { padding: 40px 20px 20px; }
+      .main { padding: 0 20px 40px; }
+      .stats { padding: 0 20px 20px; }
+    }
+  </style>
+</head>
+<body>
+
+<header>
+  <div class="logo">Task<span>Flow</span></div>
+  <div class="status-badge">
+    <div class="status-dot"></div>
+    Docker · CI/CD Active
+  </div>
+</header>
+
+<section class="hero">
+  <h1>DO.<br><em>MORE.</em><br>SHIP.</h1>
+  <p>A containerised task manager with GitHub Actions CI/CD pipeline and Docker Compose deployment.</p>
+</section>
+
+<div class="stats">
+  <div class="stat">
+    <div class="num" id="stat-total">0</div>
+    <div class="label">Total Tasks</div>
+  </div>
+  <div class="stat">
+    <div class="num" id="stat-done">0</div>
+    <div class="label">Completed</div>
+  </div>
+  <div class="stat">
+    <div class="num" id="stat-pending">0</div>
+    <div class="label">Pending</div>
+  </div>
+  <div class="stat">
+    <div class="num" id="stat-pct">0%</div>
+    <div class="label">Progress</div>
+  </div>
+</div>
+
+<div class="main">
+  <div>
+    <div class="add-task">
+      <h2>New Task</h2>
+      <div class="input-row">
+        <input type="text" id="task-input" placeholder="What needs to be done?" />
+        <select id="task-tag">
+          <option value="work">Work</option>
+          <option value="personal">Personal</option>
+          <option value="health">Health</option>
+          <option value="learning">Learning</option>
+        </select>
+        <button class="add-btn" onclick="addTask()">ADD</button>
+      </div>
+    </div>
+    <div class="task-list" id="task-list"></div>
+  </div>
+
+  <div class="sidebar">
+    <!-- CI/CD Pipeline -->
+    <div class="card">
+      <h3>CI / CD Pipeline</h3>
+      <div class="pipeline">
+        <div class="pipeline-step">
+          <div class="step-icon step-pass">✓</div>
+          <span class="step-name">Lint & Format</span>
+          <span class="step-status s-pass">Passed</span>
+        </div>
+        <div class="pipeline-step">
+          <div class="step-icon step-pass">✓</div>
+          <span class="step-name">Unit Tests</span>
+          <span class="step-status s-pass">Passed</span>
+        </div>
+        <div class="pipeline-step">
+          <div class="step-icon step-pass">✓</div>
+          <span class="step-name">Docker Build</span>
+          <span class="step-status s-pass">Passed</span>
+        </div>
+        <div class="pipeline-step">
+          <div class="step-icon step-run">⟳</div>
+          <span class="step-name">Push to Registry</span>
+          <span class="step-status s-run">Running</span>
+        </div>
+        <div class="pipeline-step">
+          <div class="step-icon step-idle">—</div>
+          <span class="step-name">Deploy to Prod</span>
+          <span class="step-status s-idle">Queued</span>
+        </div>
+      </div>
+    </div>
+
+    <!-- Docker Info -->
+    <div class="card">
+      <h3>Docker Info</h3>
+      <div class="docker-info">
+        <div class="docker-row"><span class="key">Image</span><span class="val">taskflow:latest</span></div>
+        <div class="docker-row"><span class="key">Base</span><span class="val">nginx:alpine</span></div>
+        <div class="docker-row"><span class="key">Port</span><span class="val">8080:80</span></div>
+        <div class="docker-row"><span class="key">Network</span><span class="val">taskflow-net</span></div>
+        <div class="docker-row"><span class="key">Status</span><span class="val" style="color:#4ade80">Running ✓</span></div>
+      </div>
+    </div>
+
+    <!-- Progress -->
+    <div class="card">
+      <h3>Completion</h3>
+      <div class="progress-wrap">
+        <div class="progress-label">
+          <span>Overall Progress</span>
+          <span id="progress-pct-label">0%</span>
+        </div>
+        <div class="progress-bar">
+          <div class="progress-fill" id="progress-fill" style="width:0%"></div>
+        </div>
+      </div>
+    </div>
+  </div>
+</div>
+
+<script>
+  let tasks = JSON.parse(localStorage.getItem('tf_tasks') || '[]');
+
+  function save() { localStorage.setItem('tf_tasks', JSON.stringify(tasks)); }
+
+  function render() {
+    const list = document.getElementById('task-list');
+    if (tasks.length === 0) {
+      list.innerHTML = `<div class="empty"><div class="icon">◻</div><p>No tasks yet. Add your first one above.</p></div>`;
+    } else {
+      list.innerHTML = tasks.map((t, i) => `
+        <div class="task-item ${t.done ? 'done' : ''}" id="ti-${i}">
+          <div class="task-check" onclick="toggle(${i})"></div>
+          <span class="task-text">${escHtml(t.text)}</span>
+          <span class="task-tag tag-${t.tag}">${t.tag}</span>
+          <button class="task-delete" onclick="remove(${i})">✕</button>
+        </div>
+      `).join('');
+    }
+    updateStats();
+  }
+
+  function escHtml(s) {
+    return s.replace(/&/g,'&amp;').replace(/</g,'&lt;').replace(/>/g,'&gt;');
+  }
+
+  function updateStats() {
+    const total   = tasks.length;
+    const done    = tasks.filter(t => t.done).length;
+    const pending = total - done;
+    const pct     = total ? Math.round((done / total) * 100) : 0;
+
+    document.getElementById('stat-total').textContent   = total;
+    document.getElementById('stat-done').textContent    = done;
+    document.getElementById('stat-pending').textContent = pending;
+    document.getElementById('stat-pct').textContent     = pct + '%';
+    document.getElementById('progress-fill').style.width = pct + '%';
+    document.getElementById('progress-pct-label').textContent = pct + '%';
+  }
+
+  function addTask() {
+    const input = document.getElementById('task-input');
+    const tag   = document.getElementById('task-tag').value;
+    const text  = input.value.trim();
+    if (!text) { input.focus(); return; }
+    tasks.unshift({ text, tag, done: false, id: Date.now() });
+    save(); render();
+    input.value = '';
+    input.focus();
+  }
+
+  function toggle(i) {
+    tasks[i].done = !tasks[i].done;
+    save(); render();
+  }
+
+  function remove(i) {
+    tasks.splice(i, 1);
+    save(); render();
+  }
+
+  document.getElementById('task-input').addEventListener('keydown', e => {
+    if (e.key === 'Enter') addTask();
+  });
+
+  // Seed demo tasks
+  if (tasks.length === 0) {
+    tasks = [
+      { text: 'Write Dockerfile for frontend service', tag: 'work', done: true,  id: 1 },
+      { text: 'Set up GitHub Actions workflow', tag: 'work', done: true,  id: 2 },
+      { text: 'Configure docker-compose.yml', tag: 'work', done: false, id: 3 },
+      { text: 'Add health checks to containers', tag: 'work', done: false, id: 4 },
+      { text: 'Review pull request #42', tag: 'work', done: false, id: 5 },
+    ];
+    save();
+  }
+
+  render();
+</script>
+
+</body>
+</html>

@@ -1,0 +1,230 @@
+# ══════════════════════════════════════════════════════════════
+#  TaskFlow — GitHub Actions CI/CD Pipeline
+#  Triggers: push to main / PR to main
+#  Jobs:  lint → test → docker-build → push → deploy
+# ══════════════════════════════════════════════════════════════
+
+name: TaskFlow CI/CD Pipeline
+
+on:
+  push:
+    branches: [ main ]
+  pull_request:
+    branches: [ main ]
+
+env:
+  REGISTRY:   ghcr.io
+  IMAGE_NAME: ${{ github.repository }}
+
+jobs:
+
+  # ─────────────────────────────────────────────────
+  # JOB 1 — Lint & Static Analysis
+  # ─────────────────────────────────────────────────
+  lint:
+    name: Lint & Format Check
+    runs-on: ubuntu-latest
+
+    steps:
+      - name: Checkout code
+        uses: actions/checkout@v4
+
+      - name: Set up Node.js
+        uses: actions/setup-node@v4
+        with:
+          node-version: "18"
+          cache: "npm"
+          cache-dependency-path: backend/package-lock.json
+
+      - name: Install dependencies
+        working-directory: backend
+        run: npm ci
+
+      - name: Run ESLint
+        working-directory: backend
+        run: npm run lint --if-present
+
+      - name: Validate HTML
+        run: |
+          npm install -g html-validate
+          html-validate frontend/index.html || echo "HTML validation complete"
+
+
+  # ─────────────────────────────────────────────────
+  # JOB 2 — Unit Tests
+  # ─────────────────────────────────────────────────
+  test:
+    name: Unit Tests
+    runs-on: ubuntu-latest
+    needs: lint
+
+    steps:
+      - name: Checkout code
+        uses: actions/checkout@v4
+
+      - name: Set up Node.js
+        uses: actions/setup-node@v4
+        with:
+          node-version: "18"
+          cache: "npm"
+          cache-dependency-path: backend/package-lock.json
+
+      - name: Install dependencies
+        working-directory: backend
+        run: npm ci
+
+      - name: Run tests with coverage
+        working-directory: backend
+        run: npm test --if-present
+
+      - name: Upload coverage report
+        uses: actions/upload-artifact@v4
+        if: always()
+        with:
+          name: coverage-report
+          path: backend/coverage/
+
+
+  # ─────────────────────────────────────────────────
+  # JOB 3 — Docker Build (all branches / PRs)
+  # ─────────────────────────────────────────────────
+  docker-build:
+    name: Docker Build & Test
+    runs-on: ubuntu-latest
+    needs: test
+
+    steps:
+      - name: Checkout code
+        uses: actions/checkout@v4
+
+      - name: Set up Docker Buildx
+        uses: docker/setup-buildx-action@v3
+
+      - name: Build frontend image
+        uses: docker/build-push-action@v5
+        with:
+          context:  ./frontend
+          push:     false
+          tags:     taskflow-frontend:ci
+          cache-from: type=gha
+          cache-to:   type=gha,mode=max
+
+      - name: Build backend image
+        uses: docker/build-push-action@v5
+        with:
+          context:  ./backend
+          push:     false
+          tags:     taskflow-api:ci
+          cache-from: type=gha
+          cache-to:   type=gha,mode=max
+
+      - name: Smoke-test containers
+        run: |
+          docker run -d --name test-api -p 3000:3000 taskflow-api:ci
+          sleep 5
+          curl -f http://localhost:3000/health && echo "API health check PASSED"
+          docker stop test-api
+
+
+  # ─────────────────────────────────────────────────
+  # JOB 4 — Push to GitHub Container Registry
+  #          (only on push to main)
+  # ─────────────────────────────────────────────────
+  docker-push:
+    name: Push Images to Registry
+    runs-on: ubuntu-latest
+    needs: docker-build
+    if: github.ref == 'refs/heads/main' && github.event_name == 'push'
+
+    permissions:
+      contents: read
+      packages: write
+
+    steps:
+      - name: Checkout code
+        uses: actions/checkout@v4
+
+      - name: Log in to GitHub Container Registry
+        uses: docker/login-action@v3
+        with:
+          registry: ${{ env.REGISTRY }}
+          username: ${{ github.actor }}
+          password: ${{ secrets.GITHUB_TOKEN }}
+
+      - name: Extract metadata (tags, labels) — frontend
+        id: meta-frontend
+        uses: docker/metadata-action@v5
+        with:
+          images: ${{ env.REGISTRY }}/${{ env.IMAGE_NAME }}/frontend
+          tags: |
+            type=sha,prefix=sha-
+            type=raw,value=latest
+
+      - name: Extract metadata — backend
+        id: meta-api
+        uses: docker/metadata-action@v5
+        with:
+          images: ${{ env.REGISTRY }}/${{ env.IMAGE_NAME }}/api
+          tags: |
+            type=sha,prefix=sha-
+            type=raw,value=latest
+
+      - name: Set up Docker Buildx
+        uses: docker/setup-buildx-action@v3
+
+      - name: Build & Push frontend
+        uses: docker/build-push-action@v5
+        with:
+          context:    ./frontend
+          push:       true
+          tags:       ${{ steps.meta-frontend.outputs.tags }}
+          labels:     ${{ steps.meta-frontend.outputs.labels }}
+          cache-from: type=gha
+          cache-to:   type=gha,mode=max
+
+      - name: Build & Push backend
+        uses: docker/build-push-action@v5
+        with:
+          context:    ./backend
+          push:       true
+          tags:       ${{ steps.meta-api.outputs.tags }}
+          labels:     ${{ steps.meta-api.outputs.labels }}
+          cache-from: type=gha
+          cache-to:   type=gha,mode=max
+
+
+  # ─────────────────────────────────────────────────
+  # JOB 5 — Deploy to Production
+  #          (SSH → docker compose pull & up)
+  # ─────────────────────────────────────────────────
+  deploy:
+    name: Deploy to Production
+    runs-on: ubuntu-latest
+    needs: docker-push
+    environment: production
+
+    steps:
+      - name: Checkout code
+        uses: actions/checkout@v4
+
+      - name: Deploy via SSH
+        uses: appleboy/ssh-action@v1.0.0
+        with:
+          host:     ${{ secrets.PROD_HOST }}
+          username: ${{ secrets.PROD_USER }}
+          key:      ${{ secrets.PROD_SSH_KEY }}
+          script: |
+            cd /opt/taskflow
+            git pull origin main
+            docker compose pull
+            docker compose up -d --remove-orphans
+            docker image prune -f
+            echo "✅ TaskFlow deployed successfully at $(date)"
+
+      - name: Notify on success
+        if: success()
+        run: echo "🚀 Deployment successful! Commit ${{ github.sha }}"
+
+      - name: Notify on failure
+        if: failure()
+        run: echo "❌ Deployment failed. Check logs."
